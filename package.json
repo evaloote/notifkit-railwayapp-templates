@@ -1,0 +1,30 @@
+{
+  "name": "notifkit-railwayapp-templates",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "bun": "1.4.5"
+  },
+  "scripts": {
+    "build": "bun build src/server.ts --target=bun --packages=external --outdir=dist",
+    "start": "bun dist/server.js",
+    "dev": "bun --watch src/server.ts",
+    "migrate": "bun scripts/migrate.ts",
+    "bootstrap": "bun scripts/bootstrap.ts",
+    "check-env": "bun scripts/check-env.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.2.1",
+    "@notifkit/provider-smtp": "^0.1.2",
+    "effect": "4.2.1",
+    "notifkit": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

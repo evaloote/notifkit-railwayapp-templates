@@ -1,8 +1,12 @@
 import { BunRuntime } from "@effect/platform-bun"
+import { FcmTransport } from "@notifkit/provider-fcm"
 import { SmtpTransport } from "@notifkit/provider-smtp"
+import { WebPushTransport } from "@notifkit/provider-web-push"
+import { WhatsAppTransport } from "@notifkit/provider-whatsapp"
 import { Data, Effect } from "effect"
-import { NotifkitServer } from "notifkit"
-import { appConfig, reveal } from "./config.ts"
+import { NotifkitServer, type Transport } from "notifkit"
+import { appConfig, reveal, resolveChannels } from "./config.ts"
+import { WebhookTransport } from "./transports/webhook.ts"
 
 class NotifkitError extends Data.TaggedError("NotifkitError")<{
   readonly phase: "start" | "stop"
@@ -18,16 +22,34 @@ const program = Effect.gen(function* () {
   process.env.PUBLIC_URL = cfg.PUBLIC_URL
   process.env.HOST = cfg.HOST
 
-  const smtp = new SmtpTransport({
-    smtp: {
-      host: cfg.SMTP_HOST,
-      port: cfg.SMTP_PORT,
-      secure: cfg.SMTP_SECURE === "true",
-      auth: { user: reveal(cfg.SMTP_USER), pass: reveal(cfg.SMTP_PASS) },
-      pool: true,
-    },
-    from: cfg.SMTP_FROM,
-  })
+  const ch = yield* resolveChannels(cfg)
+  const providers: Transport[] = []
+  if (ch.smtp)
+    providers.push(
+      new SmtpTransport({
+        smtp: {
+          host: ch.smtp.host,
+          port: ch.smtp.port,
+          secure: ch.smtp.secure,
+          auth: { user: ch.smtp.user, pass: ch.smtp.pass },
+          pool: true,
+        },
+        from: ch.smtp.from,
+      }),
+    )
+  if (ch.fcm) providers.push(new FcmTransport({ serviceAccountJson: ch.fcm.serviceAccountJson }))
+  if (ch.webPush)
+    providers.push(
+      new WebPushTransport({
+        vapidSubject: ch.webPush.subject,
+        vapidPublicKey: ch.webPush.publicKey,
+        vapidPrivateKey: ch.webPush.privateKey,
+      }),
+    )
+  if (ch.whatsapp)
+    providers.push(new WhatsAppTransport({ phoneNumberId: ch.whatsapp.phoneNumberId, accessToken: ch.whatsapp.accessToken }))
+  if (ch.webhook) providers.push(new WebhookTransport(ch.webhook))
+  yield* Effect.logInfo(`channels enabled: ${Object.keys(ch).join(", ")}`)
 
   const server = yield* Effect.acquireRelease(
     Effect.tryPromise({
@@ -40,7 +62,7 @@ const program = Effect.gen(function* () {
           databaseUrl: reveal(cfg.DATABASE_URL),
           redisUrl: reveal(cfg.REDIS_URL),
           autoMigrate: cfg.AUTO_MIGRATE === "true",
-          providers: [smtp],
+          providers,
         })
         // notifkit installs its own SIGTERM handler that calls stop() then exits,
         // racing our finalizer. Make stop() idempotent so both share one drain.

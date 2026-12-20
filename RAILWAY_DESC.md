@@ -1,6 +1,6 @@
 # Deploy and Host notifkit on Railway
 
-[notifkit](https://notifkit.dev) is self-hosted notification infrastructure: one API call delivers to email, SMS, push and webhook, routed by user preferences, quiet hours and consent. This template deploys notifkit with Postgres and Redis, sending email through any SMTP server.
+[notifkit](https://notifkit.dev) is self-hosted notification infrastructure: one API call delivers to email, mobile and web push, WhatsApp and webhooks, routed by user preferences, quiet hours and consent. This template deploys notifkit with Postgres and Redis, delivering over the channels you enable: email (SMTP), mobile push (FCM), web push (VAPID), WhatsApp and generic webhooks.
 
 ## About Hosting notifkit
 
@@ -9,6 +9,7 @@ notifkit is an HTTP API plus background workers. Messages move through Redis str
 ## Common Use Cases
 
 - Transactional email (receipts, password resets, alerts) through your own SMTP relay
+- Push to iOS/Android (FCM) and browsers (web push), WhatsApp messages, and signed webhooks for chat apps and other services
 - Per-user preferences, quiet hours and unsubscribe handling out of the box
 - One notification API shared by several apps, with scheduled and workflow sends
 
@@ -17,8 +18,8 @@ notifkit is an HTTP API plus background workers. Messages move through Redis str
 ### Deployment Dependencies
 
 - PostgreSQL and Redis: provisioned and wired by the template. Redis runs with `maxmemory-policy noeviction`; any other policy silently drops queued messages.
-- An SMTP server (SES, SendGrid, Postmark, Mailgun, Brevo, Gmail or your own).
-- Fill in at deploy: `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` and `ADMIN_EMAIL`. Everything else is preset or generated, including `ADMIN_PASSWORD` and `ADMIN_API_KEY`.
+- At least one channel, each enabled by setting all of its variables: SMTP (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`), FCM (`FCM_SERVICE_ACCOUNT_JSON`), web push (`VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`), WhatsApp (`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`) or webhook (`WEBHOOK_ENABLED=true`, optional `WEBHOOK_SIGNING_SECRET`). A partly filled group stops startup.
+- Fill in at deploy: your channel variables and `ADMIN_EMAIL`. Everything else is preset or generated, including `ADMIN_PASSWORD` and `ADMIN_API_KEY`.
 
 ### Implementation Details
 
@@ -39,6 +40,8 @@ The response holds the project key (`nk_live_...`). Send it as `Authorization: B
 2. Add the DNS record Railway shows at your DNS provider (usually a `CNAME`; use `ALIAS`/`ANAME` or CNAME flattening for an apex domain). Wait until Railway shows the domain as verified and issues the certificate.
 3. Set `PUBLIC_URL=https://notify.example.com`. It is used in unsubscribe links and provider webhooks, so it must match the domain people actually reach. Redeploy.
 4. Optionally remove the `*.up.railway.app` domain.
+
+**4. Add contacts per channel.** A contact `target` is: email address (`email`), FCM token or browser push subscription JSON (`push`), E.164 phone number (`whatsapp`), `https://` endpoint URL (`webhook`). Webhook bodies are `{ id, ...template content }`, signed with `X-Signature: sha256=<HMAC of body>` when `WEBHOOK_SIGNING_SECRET` is set. WhatsApp free-form text only works inside Meta's 24-hour customer-service window.
 
 **Notes.**
 - Never rotate `UNSUBSCRIBE_SECRET`: existing unsubscribe links stop working.
